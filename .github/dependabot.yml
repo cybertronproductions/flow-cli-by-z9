@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    # playwright-core fica fixo de propósito: versão nova pode mudar o CDP.
+    ignore:
+      - dependency-name: playwright-core

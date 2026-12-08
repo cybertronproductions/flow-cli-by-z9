@@ -1,0 +1,5 @@
+[
+  { "name": "cena-01", "prompt": "retrato vertical de uma mulher de 30 anos tomando café numa cozinha clara, luz da manhã, foto de celular" },
+  { "name": "cena-02", "prompt": "a mesma cozinha, close das mãos segurando a caneca, vapor subindo, foto de celular" },
+  { "name": "cena-03", "prompt": "mesa de madeira com a caneca e um caderno aberto, luz lateral suave, foto de celular" }
+]

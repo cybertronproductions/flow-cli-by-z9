@@ -1,0 +1,24 @@
+{
+  "run_id": "ANIMACAO-001",
+  "project_url": "COLE_A_URL_DO_PROJETO_FLOW",
+  "source_image": "C:\\CAMINHO\\imagem-final-que-sera-animada.png",
+  "recurring_identity": false,
+  "duration_seconds": 10,
+  "dialogue": "",
+  "action": "the person breathes naturally, blinks once and makes one subtle relaxed hand movement",
+  "timeline": [
+    {
+      "range": "0.0-3.0s",
+      "action": "the exact source frame comes alive with natural breathing and one blink"
+    },
+    {
+      "range": "3.0-7.0s",
+      "action": "one subtle body-weight shift while preserving the original camera and environment"
+    },
+    {
+      "range": "7.0-10.0s",
+      "action": "settle naturally into a pose visually compatible with the first frame"
+    }
+  ],
+  "estimated_video_credits_per_asset": 15
+}

@@ -1,0 +1,9 @@
+{
+  "name": "flow-z9",
+  "displayName": "Flow CLI by Z9",
+  "version": "2.2.0",
+  "description": "Imagens, avatares UGC, animações e B-rolls no Google Flow Ultra pela CLI flow-z9: skill de roteamento, /flow-z9:ready e /flow-z9:fila.",
+  "author": {
+    "name": "Cyborg Z9"
+  }
+}

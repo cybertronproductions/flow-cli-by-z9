@@ -1,0 +1,66 @@
+{
+  "name": "flow-cli-by-z9",
+  "version": "2.2.0",
+  "private": true,
+  "description": "CLI e skill para agentes de IA gerarem imagens, avatares UGC, animações e B-rolls no Google Flow da sua própria conta.",
+  "keywords": [
+    "google-flow",
+    "veo",
+    "nano-banana",
+    "ai-video",
+    "ugc",
+    "cli",
+    "claude-code",
+    "codex",
+    "agent-skills",
+    "playwright",
+    "cdp"
+  ],
+  "homepage": "https://github.com/cybertronproductions/flow-cli-by-z9#readme",
+  "bugs": {
+    "url": "https://github.com/cybertronproductions/flow-cli-by-z9/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cybertronproductions/flow-cli-by-z9.git"
+  },
+  "license": "MIT",
+  "author": "Cyborg Z9 (https://github.com/cybertronproductions)",
+  "main": "bin/flow-forge.js",
+  "bin": {
+    "flow-z9": "bin/flow-forge.js",
+    "flow-forge": "bin/flow-forge.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "scripts",
+    "skills",
+    "commands",
+    "agents",
+    ".claude-plugin",
+    "examples",
+    "docs",
+    "assets",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "LICENSE",
+    "INSTALAR.cmd",
+    "instalar.sh",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "GEMINI.md"
+  ],
+  "scripts": {
+    "test": "node tests/rpc-contract-smoke.js && node tests/fila-smoke.js && node tests/package-smoke.js && node tests/sop-policy-smoke.js && node tests/money-smoke.js && node tests/guard-smoke.js && node tests/setup-smoke.js && node tests/heal-smoke.js",
+    "doctor": "node bin/flow-forge.js doctor",
+    "creative:prepare": "node bin/flow-forge.js creative-prepare"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "playwright-core": "1.61.1"
+  }
+}

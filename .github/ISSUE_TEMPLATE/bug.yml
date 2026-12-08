@@ -1,0 +1,47 @@
+name: Bug
+description: Algo não funciona como deveria
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Antes: rode `flow-z9 doctor` e veja [Solução de problemas](https://github.com/cybertronproductions/flow-cli-by-z9/blob/main/docs/solucao-de-problemas.md).
+        **Não cole** cookies, conteúdo de `~/.flow-z9` nem prints com o seu e-mail.
+  - type: input
+    id: version
+    attributes:
+      label: Versão
+      description: saída de `flow-z9 --version`
+      placeholder: flow-z9 2.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Sistema
+      options: [Windows, macOS, Linux]
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Comando que você rodou
+      placeholder: flow-z9 image-direct --prompts lista.json --aspect 9:16
+    validations:
+      required: true
+  - type: textarea
+    id: error
+    attributes:
+      label: Mensagem de erro inteira
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Saída do flow-z9 doctor
+      render: text
+  - type: textarea
+    id: context
+    attributes:
+      label: O que você esperava que acontecesse

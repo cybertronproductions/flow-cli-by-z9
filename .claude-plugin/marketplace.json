@@ -1,0 +1,14 @@
+{
+  "name": "arsenal-z9",
+  "description": "Plugins do Arsenal Z9, por Cyborg Z9.",
+  "owner": {
+    "name": "Cyborg Z9"
+  },
+  "plugins": [
+    {
+      "name": "flow-z9",
+      "source": "./",
+      "description": "Imagens, avatares UGC, animações e B-rolls no Google Flow Ultra pela CLI flow-z9."
+    }
+  ]
+}

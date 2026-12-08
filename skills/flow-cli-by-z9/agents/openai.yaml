@@ -1,0 +1,4 @@
+interface:
+  display_name: "FLOW CLI BY Z9"
+  short_description: "SOP roteável para imagens, avatares, animações e B-rolls no Flow."
+  default_prompt: "Use a skill flow-cli-by-z9. Primeiro diagnostique o que preciso gerar e escolha a menor rota suficiente. Se houver avatar recorrente sem character sheet, gere a sheet no Codex/ChatGPT antes de abrir o Flow; nunca crie a sheet dentro do Flow."

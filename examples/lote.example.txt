@@ -1,0 +1,6 @@
+# kind: image
+# aspect: 9:16
+# count: 2
+retrato vertical de um homem de 40 anos correndo num parque ao amanhecer, foto de celular
+[1:1] produto em cima de uma bancada de mármore, luz de janela, foto de estúdio
+[16:9] paisagem de montanha com neblina, drone, luz dourada

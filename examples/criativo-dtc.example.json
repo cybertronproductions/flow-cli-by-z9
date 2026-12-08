@@ -1,0 +1,46 @@
+{
+  "run_id": "MARCA-CRIATIVO-001",
+  "project_url": "COLE_A_URL_DO_PROJETO_FLOW",
+  "copy": "COLE AQUI O PRIMEIRO TRECHO LITERAL DA COPY.",
+  "language": "English",
+  "duration_seconds": 10,
+  "speech": true,
+  "voice": "natural creator voice, consistent in every scene",
+  "casting_direction": "A creator who matches the real customer: credible, direct and visibly bothered by the problem.",
+  "reference_media": [
+    "C:\\CAMINHO\\selfie-correta.png",
+    "C:\\CAMINHO\\character-sheet-da-mesma-pessoa.png"
+  ],
+  "product_reference_media": [
+    "C:\\CAMINHO\\produto-oficial.png"
+  ],
+  "requires_product_reference": true,
+  "expected_max_credits": 500,
+  "scenes": [
+    {
+      "id": "S001",
+      "dialogue": "COLE AQUI O PRIMEIRO TRECHO LITERAL DA COPY.",
+      "editorial_function": "hook",
+      "scene": "natural creator bedroom, handheld UGC",
+      "action": "she opens her wardrobe and reacts to an uncomfortable fabric",
+      "performance": "she starts skeptical, touches the fabric and ends with restrained surprise",
+      "camera": "handheld medium selfie shot with a subtle natural push-in",
+      "secondary_physics": [
+        "fabric reacts naturally to her fingers",
+        "loose hair moves subtly"
+      ],
+      "negative_constraints": [
+        "no advertising pose",
+        "no on-screen text"
+      ],
+      "payoff": "she notices the breathable product in her hand",
+      "brolls": [
+        {
+          "anchor_text": "TRECHO EXATO QUE O B-ROLL COBRE",
+          "direction": "macro close-up comparing dense synthetic fabric with the official breathable product",
+          "duration_seconds": 5
+        }
+      ]
+    }
+  ]
+}
