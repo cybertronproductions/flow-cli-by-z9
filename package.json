@@ -49,7 +49,6 @@
     "INSTALAR.cmd",
     "instalar.sh",
     "AGENTS.md",
-    "CLAUDE.md",
     "GEMINI.md"
   ],
   "scripts": {

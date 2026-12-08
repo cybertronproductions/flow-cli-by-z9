@@ -141,7 +141,7 @@ Depois do `setup`, o agente já tem a skill. Peça em linguagem normal.
 
 | Agente | Como usar |
 |---|---|
-| **Claude Code** | `/flow-z9:ready` para conferir a conta. Depois: *"Use a skill flow-cli-by-z9 e gere 4 imagens 9:16 deste produto."* Lote grande: `/flow-z9:fila lote.txt`. |
+| **Claude Code** | O `setup` já instala o plugin. Sem ele, dentro do Claude Code: `/plugin marketplace add cybertronproductions/flow-cli-by-z9` e `/plugin install flow-z9@arsenal-z9`. Depois `/flow-z9:ready` para conferir a conta e peça: *"Use a skill flow-cli-by-z9 e gere 4 imagens 9:16 deste produto."* Lote grande: `/flow-z9:fila lote.txt`. |
 | **Codex** | *"Use a skill flow-cli-by-z9. Primeiro identifique o que eu preciso gerar e escolha o menor fluxo suficiente."* |
 | **Gemini CLI, Cursor e outros** | Abra o agente na pasta do projeto e diga: *"Leia o AGENTS.md da Flow CLI (rode `npm root -g` para achar a pasta `flow-cli-by-z9`) e siga a skill."* Qualquer agente que lê skills de `~/.agents/skills` já encontra a skill sozinho. |
 
