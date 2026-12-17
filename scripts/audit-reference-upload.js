@@ -5,9 +5,11 @@ const path = require("node:path");
 const { chromium } = require("playwright-core");
 const { DEFAULT_CDP_URL, parseArgs, readJson, isFlowProjectUrl } = require("../src/common");
 const { attachReferenceMedia } = require("../src/flow-reference-attachments");
+const { clickNewConversation } = require("./start-new-agent-session");
 
 async function startNewSession(page) {
   await page.keyboard.press("Escape").catch(() => {});
+  if (await clickNewConversation(page)) return;
   const control = page.getByText(/Nova sess[aã]o|New session/i, { exact: true }).last();
   if (!await control.isVisible().catch(() => false)) throw new Error("new_agent_session_control_not_visible");
   await control.click({ force: true });

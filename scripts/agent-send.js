@@ -16,8 +16,21 @@ async function flowPage(browser) {
 }
 
 async function ensureAgent(page) {
+  for (let i = 0; i < 4 && await page.locator(".cdk-overlay-backdrop-showing").count(); i++) {
+    await page.keyboard.press("Escape").catch(() => {});
+    await page.waitForTimeout(300);
+  }
   const currentBody = await page.locator("body").innerText().catch(() => "");
   if (/O que voc.*quer (?:fazer|criar)\?|What do you want to create\?/i.test(currentBody)) return;
+  // UI unificada (2026-12-17): o composer já é o Agente ("Nova conversa"). Comando direto (/image, /video,
+  // /animate) aparece como chip: tira o chip e o texto vai para o Agente.
+  const chip = page.locator("flow-direct-command-chip").first();
+  if (await visible(chip)) {
+    const remove = chip.getByRole("button", { name: /Remover comando|Remove command/i }).first();
+    if (await visible(remove)) await remove.click(); else await chip.locator("button").first().click();
+    await chip.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+  }
+  if (await visible(page.locator('button.agent-settings-button, button[aria-label*="Agent settings"]').first())) return;
   const button = page.getByRole("button", { name: /Instruções para o agente|Agent instructions|^(Agente|Agent)$/i }).last();
   if (!await visible(button)) throw new Error("agent_toggle_not_found");
   const pressed = await button.getAttribute("aria-pressed");

@@ -4,6 +4,17 @@
 const { chromium } = require("playwright-core");
 const { DEFAULT_CDP_URL, parseArgs, flowProjectId } = require("../src/common");
 
+// UI unificada (2026-12-17): conversa nova = botão "+" de "Conversas" na barra lateral (aria "Nova conversa",
+// texto "add"). O rótulo "Nova conversa" do composer é só o seletor de conversas e abre um menu: não clicar nele.
+async function clickNewConversation(page) {
+  const plus = page.getByRole("button", { name: /^(Nova conversa|New conversation)$/i }).filter({ hasText: /^\s*add\s*$/ }).first();
+  if (!await plus.isVisible().catch(() => false)) return false;
+  await plus.click();
+  await page.waitForTimeout(1200);
+  if (await page.locator(".cdk-overlay-backdrop-showing").count()) await page.keyboard.press("Escape").catch(() => {});
+  return true;
+}
+
 async function startNewAgentSession(page) {
   const projectId = flowProjectId(page.url());
   if (projectId && /\/edit(?:\/|$)/i.test(new URL(page.url()).pathname)) {
@@ -20,6 +31,7 @@ async function startNewAgentSession(page) {
   }
   await page.waitForLoadState("domcontentloaded").catch(() => {});
   await page.waitForTimeout(250);
+  if (await clickNewConversation(page)) return { started: true, mode: "nova_conversa", url: page.url() };
   let newSession = page.getByRole("button", { name: /Nova sess.*o|New session/i }).last();
   if (!await newSession.isVisible().catch(() => false)) {
     const agentTab = page.getByRole("button", { name: /^Agente$|^Agent$/i }).last();
@@ -91,4 +103,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { startNewAgentSession };
+module.exports = { clickNewConversation, startNewAgentSession };

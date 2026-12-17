@@ -4,6 +4,30 @@ Todas as mudanças relevantes ficam aqui. O formato segue o
 [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e as versões seguem o
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## 2.3.0 — 2026-12-17
+
+Correção urgente para a tela nova do Flow, que entrou no ar em 17/12/2026.
+
+- Corrigido: `image-direct` falhava com `Timeout 15000ms` esperando o
+  `Gatilho de configurações`. O Flow juntou Agente e geração direta numa caixa
+  só ("Nova conversa") e tirou o botão `Agente`. A geração direta agora entra
+  pelos comandos `/image`, `/video` e `/animate`. A CLI digita o comando
+  sozinha, confere o chip na caixa e segue igual. Os comandos dos alunos não
+  mudam.
+- Corrigido: a geração direta passou a sair por outro canal da página
+  (WebChannel `streamCreationAgentChat`). A CLI amarra cada envio ao seu prompt
+  nos dois canais, então a contagem de créditos, o `manifest.json` e o
+  download do original continuam funcionando.
+- Corrigido: `agent-send`, `agent-run` e `reference-audit` procuravam o botão
+  `Agente` e o "Nova sessão". Agora usam o botão `+` de "Conversas" para abrir
+  conversa nova e fecham menus abertos antes de digitar.
+- Novo: rótulos em inglês aceitos nos pontos novos (Settings trigger, Image,
+  Video, Animate, Aspect ratio, Duration). Mantenha o Flow em pt-BR: o resto
+  da CLI ainda lê os rótulos em português.
+- Testado na conta real em 17/12/2026: imagem Nano Banana 3 com referência
+  (0 crédito), vídeo por texto e por quadro (`--dry-run`), projeto novo e
+  conversa nova do Agente.
+
 ## 2.2.0 — 2026-12-08
 
 Primeira versão pública.

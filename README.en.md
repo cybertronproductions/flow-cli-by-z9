@@ -48,7 +48,7 @@ Flow UI in Portuguese (pt-BR): the dedicated Chrome is launched with
 ## Install
 
 ```bash
-npm i -g github:cybertronproductions/flow-cli-by-z9#v2.2.0
+npm i -g github:cybertronproductions/flow-cli-by-z9#v2.3.0
 flow-z9 setup     # installs the skill for Codex/agents and the Claude Code plugin, runs doctor
 flow-z9 login     # once: sign in to Google in the dedicated Chrome window
 flow-z9 ready     # account and credits, no credit spent

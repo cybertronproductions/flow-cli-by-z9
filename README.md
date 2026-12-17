@@ -67,7 +67,7 @@ Lista completa em [docs/comandos.md](docs/comandos.md).
 ### Um comando (Windows, macOS, Linux)
 
 ```bash
-npm i -g github:cybertronproductions/flow-cli-by-z9#v2.2.0
+npm i -g github:cybertronproductions/flow-cli-by-z9#v2.3.0
 flow-z9 setup
 ```
 
@@ -86,7 +86,7 @@ abra o terminal.
 
 ### Pelo ZIP (sem digitar comando)
 
-1. Baixe o `flow-cli-by-z9-v2.2.0.zip` em [Releases](https://github.com/cybertronproductions/flow-cli-by-z9/releases/latest) e extraia.
+1. Baixe o `flow-cli-by-z9-v2.3.0.zip` em [Releases](https://github.com/cybertronproductions/flow-cli-by-z9/releases/latest) e extraia.
 2. **Windows:** dois cliques em `INSTALAR.cmd`. **macOS/Linux:** `bash instalar.sh`.
 
 O instalador confere o Node, instala o comando `flow-z9`, roda o `setup` e abre
@@ -149,7 +149,7 @@ Quer que o agente instale tudo? Cole isto nele:
 
 ```text
 Instale a Flow CLI by Z9 para mim. Rode no terminal, um comando por vez:
-npm i -g github:cybertronproductions/flow-cli-by-z9#v2.2.0
+npm i -g github:cybertronproductions/flow-cli-by-z9#v2.3.0
 flow-z9 setup
 Se faltar Node.js 22+ ou Git, instale antes (winget no Windows, brew no macOS, o gerenciador do sistema no Linux).
 No fim, rode flow-z9 login e me avise para eu entrar na minha conta Google na janela que abrir.

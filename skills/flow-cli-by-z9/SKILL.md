@@ -109,7 +109,7 @@ o primeiro lote tenha apenas um asset.
 
 ### Rota D — imagens avulsas ou batch
 
-- Padrão: `image-direct` (modo direto, Nano Banana 2.1, 0 crédito, prompt literal,
+- Padrão: `image-direct` (modo direto, Nano Banana 2.1 ou `--model nano3`, 0 crédito, prompt literal,
   original baixado com `manifest.json`). Use `agent-prepare` com `images_only: true`
   só quando o Agente do Flow precisar decidir/variar os prompts.
 - Character sheet somente se uma pessoa recorrente precisar permanecer igual.
@@ -132,7 +132,8 @@ pausa no FACE_GATE e envia Omni Flash em microbatches de quatro.
 
 - **Contrato do Flow novo (2026-10-09):** `flow.google.com` fala por RPC `batchexecute` com cookie + XSRF. A CLI roda essas chamadas DENTRO do Chrome dedicado (CDP 9232): não existe token nem arquivo de sessão. `auth-status`, `projects`, `media-list`, `agent-status-http` e `media-download` são leitura por RPC (2–3 s, sem crédito, sem tocar na tela).
 - **Gerar é sempre pela UI.** Toda geração exige reCAPTCHA Enterprise mintado pela própria página, e a página detecta sequestro do `grecaptcha`. Nunca tentar gerar por HTTP, nunca chamar `grecaptcha` por conta própria, nunca burlar. O Chrome dedicado precisa estar aberto e logado; o operador não precisa tocar nele.
-- **Modo direto (sem Agente):** `image-direct` fecha o painel do Agente, desliga o chip `Agente`, ajusta `Gatilho de configurações` (Imagem/Vídeo, proporção, x1–x4), digita no `.ProseMirror`, confere que o texto na caixa é idêntico ao prompt, lê o custo na tela ("A geração vai usar N créditos") e só clica `Iniciar geração` se o custo couber em `--max-credits` (padrão 0). Nano Banana 2.1 custa 0 crédito hoje. Baixa o original byte a byte pela URL assinada e grava `manifest.json` com `prompt_match`.
+- **Tela unificada do Flow (17/12/2026, v2.3.0):** o Flow tirou o botão `Agente` e o modo direto do composer. Agora a caixa de texto é sempre o Agente ("Nova conversa"), e a geração direta entra por comando: digitar `/` e escolher `/image`, `/video` ou `/animate` (vídeo com quadro inicial/final). O comando vira um chip `flow-direct-command-chip` na caixa e o `Gatilho de configurações` volta a aparecer. A CLI faz isso sozinha: o aluno não precisa mudar nada no comando. A geração direta também passou a sair por WebChannel (`streamCreationAgentChat/channel`) em vez do `batchexecute`; a CLI reconhece os dois. Conversa nova do Agente = botão `+` de "Conversas" na barra lateral; o rótulo "Nova conversa" do composer é só o seletor de conversas.
+- **Modo direto (sem Agente):** `image-direct` entra pelo comando `/image`, `/video` ou `/animate` (ou, na tela antiga, desliga o chip `Agente`), ajusta `Gatilho de configurações` (Imagem/Vídeo, proporção, x1–x4), digita no `.ProseMirror`, confere que o texto na caixa é idêntico ao prompt, lê o custo na tela ("A geração vai usar N créditos") e só clica `Iniciar geração` se o custo couber em `--max-credits` (padrão 0). Nano Banana 2.1 custa 0 crédito hoje. Baixa o original byte a byte pela URL assinada e grava `manifest.json` com `prompt_match`.
 - Na UI atual de `flow.google.com/project/*`, o composer usa o ancestral `.base-prompt-box`, o botão `Adicionar elementos à caixa de comando` e a opção `Enviar mídia`; a biblioteca identifica uploads pelo texto do `role=option`, não pelo `alt` da imagem. Desde a v2.1.0 (dez/2026) a CLI aceita o botão novo `Fazer upload de mídia`, a proporção em menu (`Proporção: 9:16`) e o frame que mostra a miniatura; se a tela mudar de novo, o erro `opcao_nao_achada`/`modelo_nao_achado` lista o que apareceu: mande esse texto pro suporte em vez de tentar clicar na mão. O runtime já suporta os seletores atual e legado. Upload por HTTP (`reference-upload-http`) saiu do ar: referências sobem pela UI.
 - Se o saldo cair e `agent-status-http` mostrar um turno aceito, nunca reenviar o job: reconciliar a biblioteca pelo `media_id`, baixar o MP4 existente e retomar do ledger.
 - Google Flow Ultra apenas; nunca Gemini API.
@@ -188,7 +189,7 @@ flow-z9 auth-status
 flow-z9 projects --limit 20
 flow-z9 media-list --project-id UUID
 
-# Imagens no modo direto (Nano Banana 2.1, 0 crédito). Prompt literal: prefira --prompt-file ou --prompts lista.json ([{name, prompt}])
+# Imagens no modo direto (Nano Banana 2.1 ou --model nano3 --raciocinio Alto, 0 crédito). Prompt literal: prefira --prompt-file ou --prompts lista.json ([{name, prompt}])
 flow-z9 image-direct --prompts "C:\projeto\prompts.json" --project-id UUID --aspect 9:16 --count 4 --out "C:\projeto\imagens"
 # --new-project cria projeto novo; --dry-run configura e digita sem enviar; vídeo: --kind video --max-credits N
 

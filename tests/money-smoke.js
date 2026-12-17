@@ -95,6 +95,20 @@ async function main() {
   assert.deepStrictEqual(await acceptance(req([null, null, null, [8]]), "image"), { ok: false, retryable: true, error: "status_8" });
   assert.deepStrictEqual(await acceptance(req([null, null, null, [3]]), "image"), { ok: false, retryable: false, error: "status_3" });
 
+  // 3b. Tela unificada (2026-12-17): geração direta sai por WebChannel e o prompt vai em req0___data__.
+  const { isWebChannelGeneration, isGenerationRequest, carriesPrompt } = require("../scripts/image-direct");
+  const prompt = "red blood cell waving inside an artery, no text";
+  const data = JSON.stringify([null, [[prompt]], "x".repeat(600)]);
+  const wc = {
+    url: () => "https://flow.google.com/_/Flow/streamCreationAgentChat/channel?VER=8&RID=1",
+    method: () => "POST",
+    postData: () => `count=1&ofs=0&req0___data__=${encodeURIComponent(data)}`
+  };
+  assert.ok(isWebChannelGeneration(wc) && isGenerationRequest(wc));
+  assert.ok(carriesPrompt(wc, prompt));
+  assert.ok(!carriesPrompt(wc, "outro prompt"));
+  assert.ok(!isWebChannelGeneration({ ...wc, method: () => "GET" }));
+
   // 4. Medição que falha lança (antes devolvia 0 e o --redo pagava a refação).
   const { ssim, lastFrameIndex } = require("../scripts/continuity-qa");
   const missing = path.join(tmp, "nao-existe.mp4");

@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 "use strict";
 
-// Geração direta no Flow (Agente desligado). Imagem = Nano Banana 2.1 (0 crédito hoje);
+// Geração direta no Flow (Agente desligado). Imagem = modelo que estiver na tela (padrão 2.1) ou --model nano3;
 // vídeo só com --max-credits. Gera SEMPRE pela UI do Chrome dedicado (o reCAPTCHA
 // Enterprise é da própria página); inventário, saldo e download são por RPC.
 // --submit-all envia tudo de uma vez e recolhe cada mídia pelo prompt exato.
 
+const os = require("node:os");
 const fs = require("node:fs");
 const path = require("node:path");
 const { parseArgs, ensureDir, writeJson, timestamp, dataDir, DEFAULT_CDP_URL } = require("../src/common");
 const { FLOW_ORIGIN, RPC, generationMedia, withFlow, listMedia, getMediaUrl, downloadSignedMedia, getCredits } = require("../src/flow-http-contract");
 
-const USAGE = 'Usage: flow-forge image-direct (--prompt "..." | --prompt-file f.txt | --prompts lista.json) [--project-id UUID | --new-project] [--aspect 16:9] [--count 1-4] [--kind image|video] [--model "Omni 1.1 Flash"] [--duration 4s] [--resolution 720p] [--max-credits N] [--submit-all [--pace-ms 1000] [--inflight 40] [--pipeline]] [--collect-only] [--out pasta] [--timeout-sec 300] [--dry-run]\n  lista.json: [{"name","prompt","start_media_id"?,"end_media_id"?}] (frames só em vídeo)';
+const USAGE = 'Usage: flow-forge image-direct (--prompt "..." | --prompt-file f.txt | --prompts lista.json) [--project-id UUID | --new-project] [--aspect 16:9] [--count 1-4] [--kind image|video] [--model "Nano Banana 3"|nano3|pro|lite|"Omni 1.1 Flash"] [--raciocinio Baixo|Médio|Alto|"Muito detalhado"] [--duration 4s] [--resolution 720p] [--max-credits N] [--submit-all [--pace-ms 1000] [--inflight 40] [--pipeline]] [--collect-only] [--out pasta] [--timeout-sec 300] [--dry-run]\n  lista.json: [{"name","prompt","start_media_id"?,"end_media_id"?}] (frames só em vídeo)';
+// Atalhos de modelo (2026-12-09): --model nano3 = "Nano Banana 3"; (2026-12-11): --model omni = "Omni 1.2 Flash".
+const MODEL_ALIASES = { nano3: "Nano Banana 3", "nano-3": "Nano Banana 3", nanopro: "Nano Banana Pro", pro: "Nano Banana Pro", nano21: "Nano Banana 2.1", "nano-lite": "Nano Banana 2 Lite", lite: "Nano Banana 2 Lite", omni: "Omni 1.2 Flash", omni12: "Omni 1.2 Flash", "omni-flash": "Omni 1.2 Flash", "omni-1.2-flash": "Omni 1.2 Flash" };
 const ASPECTS = { image: ["16:9", "4:3", "1:1", "3:4", "9:16"], video: ["16:9", "9:16"] };
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const norm = (value) => String(value || "").replace(/\s+/g, " ").trim();
@@ -31,8 +34,18 @@ function loadPrompts(args) {
   return [{ name: args.name || label(0), prompt }];
 }
 
-// ponytail: rótulos da UI só em pt-BR; outro idioma para aqui com erro claro (mapa en quando houver pedido).
-async function ensureDirectMode(page) {
+// ponytail: rótulos da UI em pt-BR ; deixe o Flow em pt-BR.
+const settingsTrigger = (page) => page.getByRole("button", { name: /Gatilho de configura[çc][õo]es|Settings trigger/i }).first();
+const directChip = (page) => page.locator("flow-direct-command-chip").first();
+const agentSettingsBtn = (page) => page.locator('button.agent-settings-button, button[aria-label*="Agent settings"]').first();
+
+function directSlashFor({ kind = "image", frames = false } = {}) {
+  if (kind === "video" && frames) return { cmd: "/animate", chipRe: /Animar|Animate/i };
+  if (kind === "video") return { cmd: "/video", chipRe: /V[ií]deo/i };
+  return { cmd: "/image", chipRe: /Imagem|Image/i };
+}
+
+async function ensureDirectMode(page, opts = {}) {
   const lang = String(await page.evaluate(() => document.documentElement.lang || "")).toLowerCase();
   if (lang && !lang.startsWith("pt")) throw new Error("ui_language: deixe o Flow em pt-BR (a CLI lê rótulos em português)");
   // Modal esquecido (seletor de frame, popover) bloqueia todo clique: fecha antes de começar.
@@ -44,14 +57,65 @@ async function ensureDirectMode(page) {
   if (await page.getByRole("button", { name: "Iniciar nova sessão" }).isVisible().catch(() => false)) {
     await page.getByRole("button", { name: "Fechar", exact: true }).first().click();
   }
-  const agentOn = page.locator('button[aria-pressed="true"]', { hasText: /^\s*Agente\s*$/ });
+  // UI legada (antes de 2026-12-17): botão toggle "Agente" no composer.
+  const agentOn = page.locator('button[aria-pressed="true"]', { hasText: /^\s*Agente\s*$/i });
   if (await agentOn.count()) await agentOn.first().click();
-  await page.getByRole("button", { name: "Gatilho de configurações" }).waitFor({ state: "visible", timeout: 15000 });
+
+  // Aguarda um dos marcadores do composer (gatilho direto legado, chip de comando direto ou botão do novo Agente).
+  const trigger = settingsTrigger(page);
+  const chip = directChip(page);
+  const agentBtn = agentSettingsBtn(page);
+  await Promise.race([
+    trigger.waitFor({ state: "visible", timeout: 8000 }).catch(() => {}),
+    chip.waitFor({ state: "visible", timeout: 8000 }).catch(() => {}),
+    agentBtn.waitFor({ state: "visible", timeout: 8000 }).catch(() => {})
+  ]);
+
+  // UI unificada (2026-12-17, "Usar o novo agente do Flow"): geração direta entra por comando /image, /video ou /animate.
+  const { cmd, chipRe } = directSlashFor(opts);
+  if (await chip.isVisible().catch(() => false)) {
+    const chipTxt = norm(await chip.innerText().catch(() => ""));
+    if (!chipRe.test(chipTxt)) {
+      const rm = chip.getByRole("button", { name: /Remover comando|Remove command/i }).first();
+      if (await rm.isVisible().catch(() => false)) await rm.click();
+      else await chip.locator("button").first().click();
+      await chip.waitFor({ state: "hidden", timeout: 5000 }).catch(() => {});
+      await sleep(250);
+    }
+  }
+
+  if (!(await trigger.isVisible().catch(() => false))) {
+    const pm = page.locator(".ProseMirror").last();
+    // hasText roda em textContent (sem espaço entre spans: "image/imageGenerate..."), então casa sem \s|$.
+    const optRe = new RegExp(escapeRe(cmd), "i");
+    for (let attempt = 0; attempt < 3 && !(await trigger.isVisible().catch(() => false)); attempt++) {
+      await pm.click();
+      await sleep(150);
+      const cur = norm(await pm.innerText().catch(() => ""));
+      if (cur) {
+        await page.keyboard.press("Control+A");
+        await page.keyboard.press("Backspace");
+        await sleep(150);
+      }
+      await page.keyboard.type("/", { delay: 40 });
+      const opt = overlay(page).locator('[role="option"], [role="menuitem"]').filter({ hasText: optRe }).first();
+      const shown = await opt.waitFor({ state: "visible", timeout: 4000 }).then(() => true, () => false);
+      if (shown) {
+        await opt.click();
+        const ready = await trigger.waitFor({ state: "visible", timeout: 6000 }).then(() => true, () => false);
+        if (ready) break;
+      }
+      await page.keyboard.press("Escape").catch(() => {});
+      await sleep(250);
+    }
+  }
+
+  await trigger.waitFor({ state: "visible", timeout: 15000 });
 }
 
 // Popover de ajustes é toggle: abre/fecha conferindo o estado, nunca às cegas.
 async function setSettingsOpen(page, open) {
-  const trigger = page.getByRole("button", { name: "Gatilho de configurações" });
+  const trigger = settingsTrigger(page);
   const radio = overlay(page).getByRole("radio").first();
   for (let attempt = 0; attempt < 3; attempt++) {
     if ((await radio.isVisible().catch(() => false)) === open) return;
@@ -61,50 +125,102 @@ async function setSettingsOpen(page, open) {
   if ((await radio.isVisible().catch(() => false)) !== open) throw new Error(`settings_popover_stuck_${open ? "closed" : "open"}`);
 }
 
-async function configure(page, { kind, aspect, count, model, duration, resolution, frames, elementos }) {
-  const trigger = page.getByRole("button", { name: "Gatilho de configurações" });
+async function configure(page, { kind, aspect, count, model, duration, resolution, frames, elementos, raciocinio }) {
+  const trigger = settingsTrigger(page);
+  // Se estiver na UI de comandos diretos (/image, /video, /animate), garante que o chip corresponde a kind+frames.
+  if (await directChip(page).isVisible().catch(() => false)) {
+    const { chipRe } = directSlashFor({ kind, frames });
+    const chipTxt = norm(await directChip(page).innerText().catch(() => ""));
+    if (!chipRe.test(chipTxt)) await ensureDirectMode(page, { kind, frames });
+  }
   await setSettingsOpen(page, true);
   // O texto do radio gruda o ícone no valor ("crop_16_916:9"), então casa pelo fim.
   const radios = overlay(page).getByRole("radio");
-  const pick = (re) => radios.filter({ hasText: re }).first().click({ timeout: 5000 }).catch(async () => {
-    const seen = await page.locator(".cdk-overlay-container [role=radio], .cdk-overlay-container button, .cdk-overlay-container [role=menuitem]")
-      .evaluateAll((es) => es.map((x) => (x.getAttribute("aria-label") || "") + "|" + x.innerText.replace(/\s+/g, " ").slice(0, 40))).catch(() => []);
-    throw new Error(`opcao_nao_achada ${re} opcoes=${JSON.stringify(seen)}`);
-  });
-  await pick(kind === "video" ? /Vídeo$/ : /Imagem$/);
-  if (kind === "video") {
-    if (frames) await pick(/Frames$/);
-    else if (elementos) await pick(/Elementos$/); // refs em vídeo (inclusive vídeo de referência) só no modo Elementos
-    if (model) {
-      await overlay(page).getByRole("button", { name: /Selecionar família de modelos/ }).first().click();
-      // 2026-12: o item do menu pode trazer texto depois do nome do modelo: casa pelo começo.
-      await overlay(page).getByRole("menuitem", { name: new RegExp(`^\\s*${escapeRe(model)}(\\s|$)`) }).first().click({ timeout: 5000 }).catch(async () => {
-        const seen = await page.locator(".cdk-overlay-container [role=menuitem], .cdk-overlay-container [role=option], .cdk-overlay-container button")
-          .evaluateAll((es) => es.map((x) => x.innerText.replace(/\s+/g, " ").slice(0, 60))).catch(() => []);
-        throw new Error(`modelo_nao_achado ${model} opcoes=${JSON.stringify(seen)}`);
-      });
+  const pick = (re) => radios.filter({ hasText: re }).first().click({ timeout: 5000 }).catch(async (e) => { const t = await page.locator(".cdk-overlay-container [role=radio], .cdk-overlay-container button, .cdk-overlay-container [role=menuitem]").evaluateAll(es => es.map(x => (x.getAttribute("aria-label")||"") + "|" + x.innerText.replace(/\s+/g," ").slice(0,40))).catch(() => []); throw new Error(`opcao_nao_achada ${re} opcoes=${JSON.stringify(t)}`); });
+  // UI legada tem radios Imagem/Vídeo e Frames/Elementos no popover; na UI unificada (2026-12-17) o modo já veio do /image|/video|/animate.
+  if ((await radios.filter({ hasText: /(V[ií]deo|Imagem|Video|Image)$/i }).count()) > 0) {
+    await pick(kind === "video" ? /V[ií]deo$/i : /Imagem$/i);
+    if (kind === "video") {
+      if (frames) await pick(/Frames$/i);
+      else if (elementos) await pick(/Elementos$/i); // refs em vídeo (inclusive vídeo de referência) só no modo Elementos
+    }
+  }
+  // 2026-12-09: modelo vale pra imagem também (Nano Banana 3 / Pro / 2 Lite / 2.1). O item do menu
+  // de imagem começa com emoji ("🍌 Nano Banana 3"), então ignora o que vem antes da primeira letra.
+  if (model) {
+    const modelBtn = overlay(page).getByRole("button", { name: /Selecionar fam[ií]lia de modelos|Select model family/i }).first();
+    const atualModel = norm(await modelBtn.innerText().catch(() => ""));
+    if (!new RegExp(`${escapeRe(model)}(\\s|$)`, "i").test(atualModel)) {
+      await modelBtn.click();
+      await overlay(page).locator('[role="menuitem"], [role="option"]').filter({ hasText: new RegExp(`^[^\\p{L}\\d]*${escapeRe(model)}(\\s|$)`, "iu") }).first().click({ timeout: 5000 }).catch(async (e) => { const t = await page.locator('.cdk-overlay-container [role=menuitem], .cdk-overlay-container [role=option], .cdk-overlay-container button').evaluateAll(es => es.map(x => x.innerText.replace(/\s+/g,' ').slice(0,60))).catch(() => []); throw new Error(`modelo_nao_achado ${model} opcoes=${JSON.stringify(t)}`); });
       await sleep(300);
     }
-    if (resolution) await pick(new RegExp(`^${escapeRe(resolution)}$`)).catch(() => {}); // só o Omni tem 360p/720p
-    if (duration) await pick(new RegExp(`^${escapeRe(duration)}$`));
+    const escolhido = norm(await modelBtn.innerText().catch(() => ""));
+    if (!new RegExp(`${escapeRe(model)}(\\s|$)`, "i").test(escolhido)) throw new Error(`modelo_nao_aplicado: "${escolhido}" (queria ${model})`);
   }
-  // 2026-12-04: a proporção virou dropdown "Proporção: 9:16" (antes era radio). Suporta os dois e confere.
-  const aspBtn = overlay(page).getByRole("button", { name: /^(Proporção|Aspect ratio):/ }).first();
+  if (kind === "image" && resolution) await pick(new RegExp(`^${escapeRe(resolution)}(\\s|$)`, "i")).catch(() => {});
+  if (kind === "image" && raciocinio) await overlay(page).locator("[role=radio], button").filter({ hasText: new RegExp(`^\\s*${escapeRe(raciocinio)}\\s*$`, "i") }).first().click({ timeout: 5000 }); // Baixo | Médio | Alto | Muito detalhado
+  if (kind === "video") {
+    if (resolution) await pick(new RegExp(`^${escapeRe(resolution)}(\\s|$)`, "i")).catch(() => {}); // só o Omni tem 360p/720p ("360p info" na UI)
+    if (duration) {
+      const slider = overlay(page).locator('input[aria-label="Duração"], input[aria-label="Duration"]').first();
+      if (await slider.isVisible().catch(() => false)) {
+        // 2026-12-11 (Omni 1.2 Flash): duração virou mat-slider (min=0 -> 3s ... max=12 -> 15s).
+        const target = String(duration).trim();
+        const curText = async () => {
+          const direct = await overlay(page).locator(".duration-slider-value").first().innerText().then((s) => s.trim()).catch(() => "");
+          if (direct) return direct;
+          const all = await overlay(page).innerText().catch(() => "");
+          return all.match(/(?:Dura[çc][ãa]o|Duration)\s+(\d+s)/i)?.[1] || "";
+        };
+        const min = Number(await slider.getAttribute("min") || 0);
+        const max = Number(await slider.getAttribute("max") || 12);
+        const setVal = async (v) => {
+          await slider.evaluate((el, val) => {
+            el.value = String(val);
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+            el.dispatchEvent(new Event("change", { bubbles: true }));
+          }, v);
+          await sleep(250);
+        };
+        const targetSec = Number(target.replace(/s$/i, ""));
+        if (Number.isFinite(targetSec)) {
+          // Calcula o passo linear a partir do valor atual; se não casar, varre min..max.
+          const curVal = Number(await slider.inputValue().catch(() => 0));
+          const curSec = Number((await curText()).replace(/s$/i, ""));
+          const guess = Number.isFinite(curSec) ? Math.max(min, Math.min(max, curVal + (targetSec - curSec))) : max;
+          await setVal(guess);
+        }
+        if ((await curText()) !== target) {
+          for (let v = min; v <= max; v++) {
+            await setVal(v);
+            if ((await curText()) === target) break;
+          }
+        }
+        if ((await curText()) !== target) throw new Error(`duracao_nao_aplicada: queria ${target}, ficou ${await curText()}`);
+      } else {
+        await pick(new RegExp(`^${escapeRe(duration)}$`, "i"));
+      }
+    }
+  }
+  // 2026-12-04: a proporção virou dropdown "Proporção: 9:16" em imagem (antes era radio). Suporta os dois.
+  const aspBtn = overlay(page).getByRole("button", { name: /^Propor[çc][ãa]o:|^Aspect ratio:/i }).first();
   if (await aspBtn.isVisible().catch(() => false)) {
     const atual = (await aspBtn.getAttribute("aria-label")) || "";
     if (!atual.endsWith(aspect)) {
       await aspBtn.click();
-      await page.locator(".cdk-overlay-container").getByRole("menuitem", { name: new RegExp(`${escapeRe(aspect)}$`) }).first().click({ timeout: 5000 })
+      await page.locator(".cdk-overlay-container").locator('[role="menuitem"], [role="option"], [role="radio"]').filter({ hasText: new RegExp(`${escapeRe(aspect)}$`) }).first().click({ timeout: 5000 })
         .catch(() => page.locator(".cdk-overlay-container").getByText(new RegExp(`^\\s*(crop\\S*\\s*)?${escapeRe(aspect)}\\s*$`)).last().click({ timeout: 5000 }));
       await sleep(300);
       const depois = (await aspBtn.getAttribute("aria-label").catch(() => "")) || "";
       if (!depois.endsWith(aspect)) throw new Error(`aspect_nao_aplicado: "${depois}" (queria ${aspect})`);
     }
   } else await pick(new RegExp(`${escapeRe(aspect)}$`));
-  await pick(new RegExp(`^x${count}$`));
+  await pick(new RegExp(`^x${count}$`, "i"));
   await sleep(400);
   const panel = await overlay(page).innerText();
-  const cost = Number(panel.match(/usar\s+([\d.]+)\s+cr[eé]dito/i)?.[1]?.replace(/\./g, "") ?? NaN);
+  const costMatch = panel.match(/usar\s+([\d.]+)\s+cr[eé]dito/i) || panel.match(/use\s+([\d,]+)\s+credit/i);
+  const cost = Number(costMatch?.[1]?.replace(/[.,]/g, "") ?? NaN);
   await setSettingsOpen(page, false);
   const chip = norm(await trigger.innerText());
   if (!chip.includes(`x${count}`) || (duration && !chip.includes(duration))) throw new Error(`settings_not_applied: chip="${chip}"`);
@@ -187,13 +303,16 @@ async function setFrame(page, which, media) {
 
 // Cadeia (Fim da cena i = Início da i+1): 1 clique na troca reaproveita o frame e só o Fim é escolhido.
 async function setFrames(page, start, end) {
+  if (!start && !end) return;
   const { swap, start: s, end: e } = frameSlots(page);
   if (start && !(await srcOf(s)).includes(start.media_id) && (await srcOf(e)).includes(start.media_id)) {
     await swap.click();
     await waitFor(async () => (await srcOf(s)).includes(start.media_id), 3000, "swap");
   }
   if (start) await setFrame(page, "start", start);
+  else if (await srcOf(s)) await clearSlot(s);
   if (end) await setFrame(page, "end", end);
+  else if (await srcOf(e)) await clearSlot(e);
 }
 
 // Referências (ingredientes) da caixa de comando: imagens do projeto anexadas antes do prompt (ex.: master +
@@ -291,32 +410,149 @@ async function downloadWhenReady(page, projectId, mediaId, kind, outBase, deadli
   }
 }
 
-// Requisição de geração = batchexecute grande (leva o token do reCAPTCHA da página) que não é leitura.
-// Em 2026-10-09 era o rpcid ogiZ0b; a regra por tamanho sobrevive a troca de rpcid.
-const READ_RPCS = new Set([...Object.values(RPC), "ngNC2", "WuwhI", "o30O0e", "UpteDb"]);
+// Requisição de geração:
+//  - UI legada: batchexecute grande (leva o token do reCAPTCHA) que não é leitura (ex.: ogiZ0b / nprQif).
+//  - UI unificada (2026-12-17, /image, /video, /animate): WebChannel POST em streamCreationAgentChat/channel
+//    com corpo `count=1&ofs=0&req0___data__=<JSON>` levando prompt, refs/frames e token reCAPTCHA.
+const READ_RPCS = new Set([...Object.values(RPC), "ngNC2", "WuwhI", "o30O0e", "UpteDb", "bOKtO", "iFxMud", "vrrFtb"]);
+const REG_SKIP_RPCS = new Set([RPC.credits, RPC.projects, RPC.projectContents, RPC.media, "ngNC2", "WuwhI", "o30O0e", "UpteDb", "vrrFtb"]);
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f-]{27,}$/i;
 const decodeBody = (req) => { try { return decodeURIComponent((req.postData() || "").replace(/\+/g, " ")); } catch { return req.postData() || ""; } };
-const isGenerationRequest = (req) => req.method() === "POST" && req.url().includes("/data/batchexecute")
+const isBatchGeneration = (req) => req.method() === "POST" && req.url().includes("/data/batchexecute")
   && !READ_RPCS.has(new URL(req.url()).searchParams.get("rpcids")) && (req.postData() || "").length > 3000;
+const isWebChannelGeneration = (req) => {
+  // URL primeiro: requisição de batchexecute nunca chega no method() (e os testes simulam só url/response).
+  if (!req.url().includes("streamCreationAgentChat/channel") || req.method() !== "POST") return false;
+  const post = req.postData() || "";
+  return post.length > 500 && /req\d+___data__=/.test(post);
+};
+const isGenerationRequest = (req) => isBatchGeneration(req) || isWebChannelGeneration(req);
 // O prompt vai em texto dentro do corpo: amarra cada envio à SUA requisição, mesmo se ela sair atrasada.
-// Compara o prompt INTEIRO entre as strings do f.req (JSON dentro de JSON). A agulha antiga (60 primeiros
-// caracteres) confundia prompts de personagem fixa (2026-10-10: 416 caracteres iguais no começo).
+// Compara o prompt INTEIRO entre as strings do f.req (batchexecute) ou req<N>___data__ (WebChannel).
+function collectStrings(v, out = []) {
+  if (typeof v === "string") { out.push(v); if (/^\s*[[{]/.test(v)) { try { collectStrings(JSON.parse(v), out); } catch {} } }
+  else if (v && typeof v === "object") Object.values(v).forEach((child) => collectStrings(child, out));
+  return out;
+}
 function bodyStrings(req) {
   const out = [];
-  const walk = (v) => {
-    if (typeof v === "string") { out.push(v); if (/^\s*[[{]/.test(v)) { try { walk(JSON.parse(v)); } catch {} } }
-    else if (v && typeof v === "object") Object.values(v).forEach(walk);
-  };
-  try { walk(JSON.parse(new URLSearchParams(req.postData() || "").get("f.req"))); } catch {}
+  const raw = req.postData() || "";
+  try {
+    const params = new URLSearchParams(raw);
+    const freq = params.get("f.req");
+    if (freq) collectStrings(JSON.parse(freq), out);
+    for (const [k, v] of params.entries()) {
+      if (/^req\d+___data__$/.test(k) && v) {
+        try { collectStrings(JSON.parse(v), out); } catch { out.push(v); }
+      }
+    }
+    if (!out.length && /^\s*[[{]/.test(raw)) {
+      try { collectStrings(JSON.parse(raw), out); } catch {}
+    }
+  } catch {}
   return out;
 }
 const carriesPrompt = (req, prompt) => bodyStrings(req).some((s) => norm(s) === norm(prompt));
 
+// Extrai media_ids de respostas batchexecute de registro pós-WebChannel (bOKtO / iFxMud) casando pelo prompt exato.
+function extractBatchEntriesByPrompt(text, kind, promptNorm) {
+  const found = [];
+  const urlIn = (entry) => {
+    const urls = [];
+    const walk = (v) => { if (typeof v === "string" && v.startsWith("https://flow-content.google/")) urls.push(v); else if (Array.isArray(v)) v.forEach(walk); };
+    walk(entry);
+    return urls.find((u) => u.includes(`/${kind}/`)) || null;
+  };
+  for (const line of String(text || "").split("\n")) {
+    if (!line.includes('"wrb.fr"')) continue;
+    let rows;
+    try { rows = JSON.parse(line); } catch { continue; }
+    for (const row of rows) {
+      if (row[0] !== "wrb.fr" || !row[2]) continue;
+      let parsed;
+      try { parsed = JSON.parse(row[2]); } catch { continue; }
+      for (const list of [parsed?.[0], parsed?.[3]]) {
+        if (!Array.isArray(list)) continue;
+        for (const entry of list) {
+          const id = entry?.[0];
+          if (!UUID_RE.test(id || "")) continue;
+          if (collectStrings(entry).some((s) => norm(s) === promptNorm)) {
+            found.push({ id, url: urlIn(entry) });
+          }
+        }
+      }
+    }
+  }
+  return found;
+}
+
+function createWebChannelWatcher(page) {
+  const claimed = new Set();
+  const waiters = new Set();
+  const onResponse = async (res) => {
+    if (!waiters.size) return;
+    const url = res.url();
+    if (!url.includes("/data/batchexecute")) return;
+    let rpc = null;
+    try { rpc = new URL(url).searchParams.get("rpcids"); } catch {}
+    if (!rpc || REG_SKIP_RPCS.has(rpc)) return;
+    const text = await res.text().catch(() => "");
+    if (!text || !text.includes('"wrb.fr"')) return;
+    for (const w of [...waiters]) {
+      const hits = extractBatchEntriesByPrompt(text, w.kind, w.promptNorm).filter((m) => !claimed.has(m.id));
+      if (!hits.length) continue;
+      hits.forEach((m) => claimed.add(m.id));
+      waiters.delete(w);
+      clearTimeout(w.timer);
+      w.resolve({ ok: true, media: hits });
+    }
+  };
+  page.on("response", onResponse);
+  return {
+    watch(prompt, kind, timeoutMs) {
+      let resolveFn;
+      const promise = new Promise((resolve) => { resolveFn = resolve; });
+      const w = {
+        promptNorm: norm(prompt),
+        kind,
+        resolve: resolveFn,
+        timer: setTimeout(() => {
+          waiters.delete(w);
+          resolveFn({ ok: false, error: "webchannel_ack_no_media_event" });
+        }, timeoutMs)
+      };
+      waiters.add(w);
+      return {
+        promise,
+        cancel() {
+          if (waiters.delete(w)) clearTimeout(w.timer);
+        }
+      };
+    },
+    close() {
+      page.off("response", onResponse);
+      for (const w of [...waiters]) {
+        clearTimeout(w.timer);
+        waiters.delete(w);
+        w.resolve({ ok: false, error: "watcher_closed" });
+      }
+    }
+  };
+}
+
 
 // Sucesso: [[[mediaId, null, workflowId, ..., URL assinada ...]]]. Recusa: payload nulo + status [código, ...].
 // Só o código 8 (RESOURCE_EXHAUSTED) é recusa certa (nada gerado) -> pode reenviar. O resto é ambíguo.
-async function acceptance(req, kind) {
+async function acceptance(req, kind, wcHandle = null) {
   const res = await req.response().catch(() => null);
-  if (!res) return { ok: false, error: "no_response" };
+  if (!res) { if (wcHandle) wcHandle.cancel(); return { ok: false, error: "no_response" }; }
+  if (isWebChannelGeneration(req)) {
+    const status = res.status();
+    if (status === 429) { if (wcHandle) wcHandle.cancel(); return { ok: false, retryable: true, error: "http_429" }; }
+    if (status >= 400) { if (wcHandle) wcHandle.cancel(); return { ok: false, error: `http_${status}` }; }
+    return wcHandle ? wcHandle.promise : { ok: false, error: "webchannel_ack_no_watcher" };
+  }
+  if (wcHandle) wcHandle.cancel();
   const rpc = new URL(req.url()).searchParams.get("rpcids");
   const text = await res.text().catch(() => "");
   for (const line of text.split("\n")) {
@@ -337,16 +573,17 @@ async function acceptance(req, kind) {
 
 const withTimeout = (promise, ms, value) => Promise.race([promise, sleep(ms).then(() => value)]);
 
-async function submit(page, result, { frameMedia, dryRun, kind, acceptMs, pipeline }) {
+async function submit(page, result, { frameMedia, dryRun, kind, elementos, acceptMs, pipeline, wcWatcher }) {
   const t0 = Date.now();
   await setFrames(page, result.start_media_id && frameMedia(result.start_media_id), result.end_media_id && frameMedia(result.end_media_id));
-  if (kind === "image" || (result.ref_media_ids || []).length) await setRefs(page, (result.ref_media_ids || []).map(frameMedia));
+  if (kind === "image" || elementos || (result.ref_media_ids || []).length) await setRefs(page, (result.ref_media_ids || []).map(frameMedia));
   const t1 = Date.now();
   await typePrompt(page, result.prompt);
   const t2 = Date.now();
   result.timing_ms = { frames: t1 - t0, type: t2 - t1 };
   if (dryRun) { result.status = "dry_run"; return; }
   const generation = page.waitForRequest((req) => isGenerationRequest(req) && carriesPrompt(req, result.prompt), { timeout: 30000 }).catch(() => null);
+  const wcHandle = wcWatcher ? wcWatcher.watch(result.prompt, kind, Math.min(acceptMs, 45000)) : null;
   await page.getByRole("button", { name: "Iniciar geração", exact: true }).click();
   result.status = "submitted";
   result.submitted_at = Date.now();
@@ -363,7 +600,8 @@ async function submit(page, result, { frameMedia, dryRun, kind, acceptMs, pipeli
       result.refs_match = result.ref_media_ids.every((id) => body.includes(id));
       if (!result.refs_match) console.warn(`[${result.name}] ATENÇÃO: referências da requisição não batem com ref_media_ids`);
     }
-    return (req ? withTimeout(acceptance(req, kind), acceptMs, { ok: false, error: "accept_timeout" }) : Promise.resolve({ ok: false, error: "no_generation_request" }))
+    if (!req && wcHandle) wcHandle.cancel();
+    return (req ? withTimeout(acceptance(req, kind, wcHandle), acceptMs, { ok: false, error: "accept_timeout" }) : Promise.resolve({ ok: false, error: "no_generation_request" }))
       .then((a) => (result.accept = { ...a, seconds: Number(((Date.now() - result.submitted_at) / 1000).toFixed(1)) }));
   };
   if (pipeline) {
@@ -373,7 +611,13 @@ async function submit(page, result, { frameMedia, dryRun, kind, acceptMs, pipeli
     await waitFor(async () => norm(await box.innerText()) !== norm(result.prompt), 5000, "send").catch(() => {});
     result.acceptance = generation.then(handle);
   } else {
-    result.acceptance = handle(await generation);
+    const req = await generation;
+    // Em WebChannel a caixa limpa logo após o POST: aguarda brevemente limpar antes de soltar o próximo prompt.
+    if (req && isWebChannelGeneration(req)) {
+      const box = page.locator(".ProseMirror").last();
+      await waitFor(async () => norm(await box.innerText()) !== norm(result.prompt), 2000, "clear").catch(() => {});
+    }
+    result.acceptance = handle(req);
   }
 }
 
@@ -383,57 +627,63 @@ async function submit(page, result, { frameMedia, dryRun, kind, acceptMs, pipeli
 // Assim o envio fica colado no limite sem bater nele. Caso ambíguo NUNCA é reenviado: a coleta reconcilia.
 async function dispatch(page, items, opts) {
   page.setDefaultTimeout(10000);
+  const wcWatcher = opts.dryRun ? null : createWebChannelWatcher(page);
+  const runOpts = { ...opts, wcWatcher };
   const queue = [...items];
   const pending = new Set();
   const tries = new Map();
   let cap = opts.inflight;
   let pauseUntil = 0;
   let lastSubmit = 0;
-  while (queue.length || pending.size) {
-    if (!queue.length || pending.size >= Math.floor(cap)) { await Promise.race(pending); continue; }
-    // O ritmo conta do início do envio anterior: o preparo (frames/texto) corre dentro dele.
-    const wait = opts.dryRun ? 0 : Math.max(pauseUntil, lastSubmit + opts.paceMs) - Date.now();
-    if (wait > 0) await sleep(wait);
-    lastSubmit = Date.now();
-    const result = queue.shift();
-    // Falha antes do clique de envio não gasta nada: limpa a tela e tenta de novo uma vez.
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      try {
-        await submit(page, result, opts);
-        const t = result.timing_ms;
-        console.log(`[${result.name}] ${opts.dryRun ? "pronto (dry-run)" : "enviado"} frames=${t.frames}ms texto=${t.type}ms${t.send != null ? ` envio=${t.send}ms` : ""}${attempt > 1 ? " (2a tentativa)" : ""}`);
-        break;
-      } catch (error) {
-        await page.keyboard.press("Escape").catch(() => {});
-        await setSettingsOpen(page, false).catch(() => {});
-        if (result.status === "submitted") { result.error = error.message.split("\n")[0]; break; }
-        if (attempt < 2) continue;
-        result.status = "failed";
-        result.error = error.message.split("\n")[0];
-        console.error(`[${result.name}] FALHOU antes de enviar: ${result.error}`);
+  try {
+    while (queue.length || pending.size) {
+      if (!queue.length || pending.size >= Math.floor(cap)) { await Promise.race(pending); continue; }
+      // O ritmo conta do início do envio anterior: o preparo (frames/texto) corre dentro dele.
+      const wait = opts.dryRun ? 0 : Math.max(pauseUntil, lastSubmit + opts.paceMs) - Date.now();
+      if (wait > 0) await sleep(wait);
+      lastSubmit = Date.now();
+      const result = queue.shift();
+      // Falha antes do clique de envio não gasta nada: limpa a tela e tenta de novo uma vez.
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          await submit(page, result, runOpts);
+          const t = result.timing_ms;
+          console.log(`[${result.name}] ${opts.dryRun ? "pronto (dry-run)" : "enviado"} frames=${t.frames}ms texto=${t.type}ms${t.send != null ? ` envio=${t.send}ms` : ""}${attempt > 1 ? " (2a tentativa)" : ""}`);
+          break;
+        } catch (error) {
+          await page.keyboard.press("Escape").catch(() => {});
+          await setSettingsOpen(page, false).catch(() => {});
+          if (result.status === "submitted") { result.error = error.message.split("\n")[0]; break; }
+          if (attempt < 2) continue;
+          result.status = "failed";
+          result.error = error.message.split("\n")[0];
+          console.error(`[${result.name}] FALHOU antes de enviar: ${result.error}`);
+        }
       }
+      if (opts.dryRun || !result.acceptance) continue;
+      const tracked = result.acceptance.then((a) => {
+        pending.delete(tracked);
+        if (a.ok) {
+          cap = Math.min(opts.inflight, cap + 0.25);
+          return console.log(`[${result.name}] pronto em ${result.accept.seconds}s (${a.media.length} mídia, teto ${Math.floor(cap)})`);
+        }
+        if (a.retryable) {
+          cap = Math.max(2, Math.min(cap, pending.size));
+          pauseUntil = Date.now() + 2000;
+          const n = (tries.get(result) || 0) + 1;
+          tries.set(result, n);
+          if (n <= 8) { result.status = "pending"; queue.unshift(result); } else { result.status = "failed"; result.error = `limite do Flow: ${a.error} (8 tentativas)`; }
+          return console.warn(`[${result.name}] limite do Flow (${a.error}) -> ${n <= 8 ? `volta pra fila, teto ${Math.floor(cap)} em voo` : "desisti"}`);
+        }
+        result.ambiguous = a.error;
+        console.warn(`[${result.name}] resposta ambígua (${a.error}); não reenvio, reconcilio no fim`);
+      });
+      pending.add(tracked);
     }
-    if (opts.dryRun || !result.acceptance) continue;
-    const tracked = result.acceptance.then((a) => {
-      pending.delete(tracked);
-      if (a.ok) {
-        cap = Math.min(opts.inflight, cap + 0.25);
-        return console.log(`[${result.name}] pronto em ${result.accept.seconds}s (${a.media.length} mídia, teto ${Math.floor(cap)})`);
-      }
-      if (a.retryable) {
-        cap = Math.max(2, Math.min(cap, pending.size));
-        pauseUntil = Date.now() + 2000;
-        const n = (tries.get(result) || 0) + 1;
-        tries.set(result, n);
-        if (n <= 8) { result.status = "pending"; queue.unshift(result); } else { result.status = "failed"; result.error = `limite do Flow: ${a.error} (8 tentativas)`; }
-        return console.warn(`[${result.name}] limite do Flow (${a.error}) -> ${n <= 8 ? `volta pra fila, teto ${Math.floor(cap)} em voo` : "desisti"}`);
-      }
-      result.ambiguous = a.error;
-      console.warn(`[${result.name}] resposta ambígua (${a.error}); não reenvio, reconcilio no fim`);
-    });
-    pending.add(tracked);
+    return tries;
+  } finally {
+    if (wcWatcher) wcWatcher.close();
   }
-  return tries;
 }
 
 // Baixa pela URL assinada que veio na resposta (ou pelo media_id), 6 por vez; ambíguos são reconciliados
@@ -548,18 +798,24 @@ async function main() {
     }
 
     await page.locator(".ProseMirror").last().waitFor({ state: "visible", timeout: 30000 });
-    await ensureDirectMode(page);
+    await ensureDirectMode(page, { kind, frames, elementos });
 
     const library = await listMedia({ page, projectId });
     const frameMedia = (id) => library.find((m) => m.media_id === id) || (() => { throw new Error(`frame_media_not_in_project: ${id}`); })();
     const creditsBefore = (await getCredits(page)).credits;
     const results = prompts.map((p) => ({ ...p, status: "pending", media: [] }));
-    const settings = { kind, aspect, count, model: args.model, duration: args.duration, resolution: args.resolution, frames, elementos };
+    const settings = { kind, aspect, count, model: MODEL_ALIASES[String(args.model || "").toLowerCase()] || args.model, duration: args.duration, resolution: args.resolution, frames, elementos, raciocinio: args.raciocinio };
     const { cost, chip } = await configure(page, settings);
     if (!Number.isFinite(cost)) throw new Error("credit_cost_unreadable: não li o custo na tela; geração bloqueada");
     const totalCost = cost * results.length;
     console.log(`[CONFIG] ${chip} | ${cost} créditos por envio, ${totalCost} no lote | teto ${maxCredits}`);
-    if (totalCost > maxCredits) throw new Error(`credit_cap: o lote pede ${totalCost} créditos (${cost} x ${results.length}) e o teto é ${maxCredits} (passe --max-credits)`);
+    if (totalCost > maxCredits) {
+      if (dryRun && args["max-credits"] == null) {
+        console.log(`[DRY-RUN] aviso: lote custaria ${totalCost} créditos (${cost} x ${results.length}); teto dispensado em --dry-run (0 créditos gastos)`);
+      } else {
+        throw new Error(`credit_cap: o lote pede ${totalCost} créditos (${cost} x ${results.length}) e o teto é ${maxCredits} (passe --max-credits)`);
+      }
+    }
 
     // Esteira DESLIGADA por padrão: reprovada no estresse de 2026-10-10. A página do Flow monta os pedidos um
     // por vez (~5-7 s/vídeo), então despejar mais rápido não acelera (7,6 s vs 7,9 s) e enche a fila interna dela:
@@ -571,7 +827,7 @@ async function main() {
     for (const group of groups) {
       const before = new Set((await listMedia({ page, projectId })).map((m) => m.media_id));
       const t0 = Date.now();
-      const tries = await dispatch(page, group, { frameMedia, dryRun, inflight, paceMs, kind, acceptMs: timeoutMs, pipeline });
+      const tries = await dispatch(page, group, { frameMedia, dryRun, inflight, paceMs, kind, elementos, acceptMs: timeoutMs, pipeline });
       retries += [...tries.values()].reduce((sum, n) => sum + n, 0);
       clock.submit_seconds = (clock.submit_seconds || 0) + Math.round((Date.now() - t0) / 1000);
       if (dryRun) continue;
@@ -601,7 +857,7 @@ async function main() {
   process.exit(failed || refused ? 2 : 0);
 }
 
-module.exports = { acceptance, carriesPrompt, ensureDirectMode, configure, setFrame, setRefs };
+module.exports = { acceptance, carriesPrompt, isGenerationRequest, isWebChannelGeneration, extractBatchEntriesByPrompt, ensureDirectMode, configure, setFrame, setRefs };
 
 if (require.main === module) main().catch((error) => {
   console.error(`[FAIL] ${error.message}`);
